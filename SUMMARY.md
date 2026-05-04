@@ -1,6 +1,17 @@
 # Project changelog
 
 ## 2026-05-04
+- Plan mode: added "Import from DaySmart league" — pulls teams, season
+  window, and game slots from a league URL/ref and pre-populates the
+  planner. Lets you generate matchups for a league whose slots are
+  published but whose team assignments aren't (e.g. Over-40). Required
+  extending `fetchLeague()` to also return raw slots (kept the analyze
+  filter that drops unassigned games). Added a balance hint near the
+  season-window inputs that, given current teams + regular slots,
+  computes the highest target where every team plays the same number
+  of games and warns when slots aren't a multiple of teams ÷ 2.
+
+## 2026-05-04
 - Added team color entries for the C league (6 teams) and Over-40 league
   (5 teams) in `TEAM_STYLE`. C league colors taken from the DaySmart API
   `color` field (jersey colors); Over-40 has nulls in the API so colors

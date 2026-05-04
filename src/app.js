@@ -190,7 +190,7 @@ async function fetchLeague(company, leagueId) {
 
   const teamById = Object.fromEntries(teams.map(t => [t.id, t.name]));
 
-  const games = (eventsJson.data || [])
+  const allGameEvents = (eventsJson.data || [])
     .filter(e => e.attributes?.event_type_id === "g")
     .map(e => {
       const a = e.attributes || {};
@@ -206,10 +206,18 @@ async function fetchLeague(company, leagueId) {
         slotKey: null,
       };
     })
-    .filter(g => g.home && g.away && !isNaN(g.date));
+    .filter(g => !isNaN(g.date));
+
+  const games = allGameEvents.filter(g => g.home && g.away);
+
+  // Slots = every "g" event regardless of team assignment, in the shape
+  // expected by the planner. Used by Plan-mode "Import from DaySmart".
+  const slots = allGameEvents
+    .map(g => ({ date: g.date, location: g.location || "" }))
+    .sort((a, b) => a.date - b.date);
 
   finalizeGames(games, state.playoffCutoff);
-  return { league, teams, games };
+  return { league, teams, games, slots };
 }
 
 const BUCKET_LABEL = { early: "Early", middle: "Middle", late: "Late" };
@@ -805,9 +813,45 @@ function renderPlannerInputs() {
   $("plan-playoff").value = pc.playoffCutoff || "";
   renderPatternRows();
   renderSlotRows();
+  renderBalanceHint();
   // Toggle the "Edit plan inputs" button when we already have generated games.
   const haveGenerated = state.source?.mode === "plan" && state.games.length > 0;
   $("plan-edit-btn").style.display = haveGenerated ? "" : "none";
+}
+
+// Tells the user the highest target where every team plays the same number of
+// games, given the current team count, regular-season slot count, and playoff
+// cutoff. With odd team counts (or N*T odd) some games can't be assigned
+// without giving one team an extra game — we surface that explicitly.
+function renderBalanceHint() {
+  const el = $("plan-balance-hint");
+  if (!el) return;
+  const pc = ensurePlanConfig();
+  const teamCount = (pc.teamsText || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean).length;
+  const slots = pc.expandedSlots || [];
+  if (teamCount < 2 || slots.length === 0) { el.textContent = ""; return; }
+  const cutoffMs = pc.playoffCutoff ? new Date(pc.playoffCutoff + "T00:00:00").getTime() : Infinity;
+  const regularSlots = slots.filter(s => s.date.getTime() < cutoffMs).length;
+  if (regularSlots === 0) { el.textContent = ""; return; }
+
+  // Highest T where teamCount * T is even AND uses ≤ regularSlots.
+  let balancedT = Math.floor(2 * regularSlots / teamCount);
+  if ((teamCount * balancedT) % 2 !== 0) balancedT -= 1;
+  if (balancedT < 1) {
+    el.textContent = `${teamCount} teams × ${regularSlots} regular slots: not enough slots for a balanced schedule.`;
+    return;
+  }
+  const slotsUsed = teamCount * balancedT / 2;
+  const leftover = regularSlots - slotsUsed;
+  let msg = `${teamCount} teams × ${regularSlots} regular slots → balanced target is ${balancedT} games each (uses ${slotsUsed} slot${slotsUsed === 1 ? '' : 's'}`;
+  msg += leftover > 0 ? `, ${leftover} unused).` : `).`;
+  if (leftover > 0) {
+    const nextT = balancedT + (teamCount % 2 === 1 ? 2 : 1);
+    const nextSlots = teamCount * nextT / 2;
+    const need = nextSlots - regularSlots;
+    msg += ` Higher target = some teams play more games than others; target ${nextT} would need ${need} more slot${need === 1 ? '' : 's'} for full balance.`;
+  }
+  el.textContent = msg;
 }
 
 function renderPatternRows() {
@@ -901,6 +945,7 @@ function renderSlotRows() {
     wrap.append(h("div", { class: "plan-slot-row" }, dateEl, time, loc, rm));
   });
   wrap.scrollTop = prevScroll;
+  renderBalanceHint();
 }
 
 function onExpandPattern() {
@@ -973,6 +1018,34 @@ function onGenerate() {
   setStatus(`Generated ${games.length} games for ${teams.length} teams.`);
   $("plan-edit-btn").style.display = "";
   render();
+}
+
+async function onImportLeagueForPlan() {
+  const ref = parseInputRef($("plan-import-url").value);
+  if (!ref) {
+    setStatus("Couldn't recognize the URL. Try the full DaySmart league URL or 'company/leagueId'.", "error");
+    return;
+  }
+  setStatus("Importing from DaySmart…");
+  try {
+    const { league, teams, slots } = await fetchLeague(ref.company, ref.leagueId);
+    if (slots.length === 0) {
+      setStatus("That league has no game slots yet.", "error");
+      return;
+    }
+    const pc = ensurePlanConfig();
+    pc.teamsText = teams.map(t => t.name).join("\n");
+    const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    pc.startDate = league.startDate ? league.startDate.slice(0, 10) : ymd(slots[0].date);
+    pc.endDate = league.endDate ? league.endDate.slice(0, 10) : ymd(slots[slots.length - 1].date);
+    pc.expandedSlots = slots;
+    save();
+    renderPlannerInputs();
+    setStatus(`Imported ${slots.length} slots and ${teams.length} teams from ${league.name}.`);
+  } catch (e) {
+    console.error(e);
+    setStatus(`Import failed: ${e.message}.`, "error");
+  }
 }
 
 // ---------- Wiring ----------
@@ -1099,7 +1172,7 @@ $("time-format").addEventListener("change", (e) => {
 $("mode-analyze-btn").addEventListener("click", () => setMode("analyze"));
 $("mode-plan-btn").addEventListener("click", () => setMode("plan"));
 
-$("plan-teams").addEventListener("input", (e) => { ensurePlanConfig().teamsText = e.target.value; save(); });
+$("plan-teams").addEventListener("input", (e) => { ensurePlanConfig().teamsText = e.target.value; save(); renderBalanceHint(); });
 $("plan-start").addEventListener("change", (e) => { ensurePlanConfig().startDate = e.target.value; save(); });
 $("plan-end").addEventListener("change", (e) => { ensurePlanConfig().endDate = e.target.value; save(); });
 $("plan-target").addEventListener("change", (e) => { ensurePlanConfig().targetGames = +e.target.value || 0; save(); });
@@ -1107,6 +1180,7 @@ $("plan-playoff").addEventListener("change", (e) => {
   ensurePlanConfig().playoffCutoff = e.target.value || "";
   save();
   renderSlotRows();
+  renderBalanceHint();
 });
 $("plan-add-pat").addEventListener("click", () => {
   ensurePlanConfig().patterns.push({ weekday: 1, time: "21:00", location: "", frequency: "every" });
@@ -1115,6 +1189,7 @@ $("plan-add-pat").addEventListener("click", () => {
 });
 $("plan-expand-btn").addEventListener("click", onExpandPattern);
 $("plan-generate-btn").addEventListener("click", onGenerate);
+$("plan-import-btn").addEventListener("click", onImportLeagueForPlan);
 $("plan-edit-btn").addEventListener("click", () => {
   // Just scroll up; the planner is already visible in plan mode.
   $("plan-controls").scrollIntoView({ behavior: "smooth", block: "start" });

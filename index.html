@@ -241,6 +241,15 @@
     <div id="plan-controls" style="display:none;">
       <div class="plan-grid" style="margin-top: 12px;">
         <div>
+          <h3>Import from DaySmart</h3>
+          <div class="row">
+            <input id="plan-import-url" type="text" placeholder="DaySmart league URL or company/leagueId" style="flex: 1; min-width: 280px; padding: 4px 6px;">
+            <button id="plan-import-btn" class="ghost">Import league →</button>
+          </div>
+          <div class="footnote">Pre-fills teams, season window, and slot list from the league. Useful when slots are already published but matchups aren't assigned. Replaces any existing plan inputs.</div>
+        </div>
+
+        <div>
           <h3>Teams</h3>
           <textarea id="plan-teams" placeholder="One team per line&#10;Pylons&#10;Tropical Depression&#10;..."></textarea>
         </div>
@@ -254,6 +263,7 @@
             <label class="muted">Playoffs start: <input type="date" id="plan-playoff" style="padding: 4px 6px;"></label>
           </div>
           <div class="footnote">Playoff slots stay reserved — the generator doesn't assign matchups to them.</div>
+          <div id="plan-balance-hint" class="footnote" style="margin-top: 4px;"></div>
         </div>
 
         <div>
