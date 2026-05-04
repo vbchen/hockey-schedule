@@ -1,6 +1,12 @@
 # Project changelog
 
 ## 2026-05-04
+- Added team color entries for the C league (6 teams) and Over-40 league
+  (5 teams) in `TEAM_STYLE`. C league colors taken from the DaySmart API
+  `color` field (jersey colors); Over-40 has nulls in the API so colors
+  were chosen to match the literal team names (Blue/Green/Red/White/Yellow).
+
+## 2026-05-04
 - Added a strict Content-Security-Policy meta tag: `default-src 'none'`,
   `script-src 'self'`, `style-src 'self' 'unsafe-inline'` (existing
   `<style>` block), `connect-src https://api.daysmartrecreation.com`,

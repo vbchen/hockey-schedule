@@ -49,6 +49,19 @@ const TEAM_STYLE = {
   "Brewins":             { bg: "#fff200", fg: "#1a1200", abbr: "BRW" },
   "Mid-Ice Crisis":      { bg: "#7c3aed", fg: "#ffffff", abbr: "MIC" },
   "Nailers":             { bg: "#6b7280", fg: "#ffffff", abbr: "NAI" },
+  // C league
+  "Wyld Stallyns":       { bg: "#000000", fg: "#ffffff", abbr: "WYL" },
+  "Torpedoes":           { bg: "#e92828", fg: "#ffffff", abbr: "TOR" },
+  "Toe Dragons":         { bg: "#2ff820", fg: "#08200a", abbr: "TDR" },
+  "Lumberjacks":         { bg: "#191a7c", fg: "#ffffff", abbr: "LUM" },
+  "Eno River Rats":      { bg: "#0768cc", fg: "#ffffff", abbr: "ERR" },
+  "Chiefs":              { bg: "#425582", fg: "#ffffff", abbr: "CHF" },
+  // Over-40 league (API has no colors set; team names are literal colors)
+  "Blue":                { bg: "#1d4ed8", fg: "#ffffff", abbr: "BLU" },
+  "Green":               { bg: "#15803d", fg: "#ffffff", abbr: "GRN" },
+  "Red":                 { bg: "#dc2626", fg: "#ffffff", abbr: "RED" },
+  "White":               { bg: "#f5f5f5", fg: "#0a0a0a", abbr: "WHT" },
+  "Yellow":              { bg: "#facc15", fg: "#1a1200", abbr: "YEL" },
 };
 const FALLBACK_STYLE = { bg: "#3a4250", fg: "#ffffff", abbr: "?" };
 function styleOf(team) { return TEAM_STYLE[team] || { ...FALLBACK_STYLE, abbr: (team||"?").slice(0,3).toUpperCase() }; }
