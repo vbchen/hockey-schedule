@@ -147,7 +147,11 @@ export function formatSlotKey(slotKey, timeFormat) {
 // commas, quotes, or newlines are wrapped in double quotes and internal
 // quotes are doubled.
 function csvEscape(v) {
-  const s = v == null ? "" : String(v);
+  let s = v == null ? "" : String(v);
+  // Guard against spreadsheet formula injection: a leading =, +, -, or @
+  // would execute as a formula in Excel/Sheets. Prefix with ' (rendered as
+  // plain text there).
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -172,10 +176,27 @@ export function buildScheduleCsv(games) {
 export function applyPlayoffCutoff(games, cutoff) {
   const cutoffMs = cutoff ? new Date(cutoff).getTime() : null;
   for (const g of games) {
+    // A manual override (true/false) beats both the API flag and the cutoff;
+    // null/undefined means automatic.
+    if (g.playoffOverride === true || g.playoffOverride === false) {
+      g.isPlayoff = g.playoffOverride;
+      continue;
+    }
     const fromApi = g._apiPlayoff === true;
     const fromCutoff = cutoffMs != null && g.date.getTime() >= cutoffMs;
     g.isPlayoff = fromApi || fromCutoff;
   }
+}
+
+// Why a game is (or isn't) tagged playoff: "manual" override, "api"
+// (DaySmart sub_type), "cutoff" (on/after the playoffs-start date), or null
+// for a plain regular-season game.
+export function playoffSource(g, cutoff) {
+  if (g.playoffOverride === true || g.playoffOverride === false) return "manual";
+  if (g._apiPlayoff === true) return "api";
+  const cutoffMs = cutoff ? new Date(cutoff).getTime() : null;
+  if (cutoffMs != null && g.date.getTime() >= cutoffMs) return "cutoff";
+  return null;
 }
 
 export function finalizeGames(games, cutoff) {
@@ -212,6 +233,7 @@ export function parsePastedText(text, cutoff) {
         location: locLine,
         _apiPlayoff: false,
         isPlayoff: false,
+        playoffOverride: null,
         slotKey: null,
       });
       i += 3;
@@ -463,6 +485,7 @@ export function generateSchedule(teams, slots, targetGamesPerTeam, opts = {}) {
       location: slot.location,
       _apiPlayoff: false,
       isPlayoff: false,
+      playoffOverride: null,
       slotKey: null,
     });
     if (!teamsByDay.has(dayKey)) teamsByDay.set(dayKey, new Set());

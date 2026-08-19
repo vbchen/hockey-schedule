@@ -1,6 +1,16 @@
 # Project changelog
 
 ## 2026-08-18
+- Playoff flags are now visible and correctable: the schedule table's kind
+  pill is a click-to-toggle (auto → manual override → auto, dashed border +
+  ✎ when overridden, "(API)" tag when the flag came from DaySmart's data),
+  and Games per team notes how many playoff games are excluded from counts.
+  Overrides persist in localStorage and survive Reset. Motivated by a
+  mislabeled mid-season game in the Fall 2026 D league API data.
+- CSV export: neutralize leading =, +, -, @ in text fields (spreadsheet
+  formula injection guard).
+
+## 2026-08-18
 - Added "Export CSV" button to the schedule panel: downloads the loaded
   schedule (sorted chronologically, RFC 4180 quoting, regular/playoff kind
   column) for hand-entry or bulk import into DaySmart.

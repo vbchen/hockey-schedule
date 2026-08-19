@@ -21,6 +21,7 @@ import {
   formatTime24,
   formatSlotKey,
   applyPlayoffCutoff,
+  playoffSource,
   finalizeGames,
   parsePastedText,
   swapCutoffDate,
@@ -204,6 +205,7 @@ async function fetchLeague(company, leagueId) {
         location: a.resource_id ? `Resource ${a.resource_id}` : null,
         _apiPlayoff: a.sub_type === "playoff",
         isPlayoff: false,
+        playoffOverride: null,
         slotKey: null,
       };
     })
@@ -275,6 +277,41 @@ function render() {
   renderSwaps(analysis);
 }
 
+function kindCell(g) {
+  const kind = g.isPlayoff ? "playoff" : "regular";
+  const src = playoffSource(g, state.playoffCutoff);
+  const title = src === "manual"
+    ? `Manually set to ${kind} — click to restore automatic`
+    : src === "api"
+    ? "Marked playoff in DaySmart's data — click to override to regular"
+    : src === "cutoff"
+    ? "Playoff (on/after the playoffs-start date) — click to override"
+    : "Regular season — click to override to playoff";
+  return h("td", null,
+    h("button", {
+      class: `pill pill-btn ${kind}` + (src === "manual" ? " edited" : ""),
+      title,
+      onclick: () => togglePlayoffOverride(g.id),
+    }, kind + (src === "manual" ? " ✎" : "")),
+    src === "api" ? h("span", { class: "muted", style: { fontSize: "11px", marginLeft: "4px" }, title: "Playoff flag comes from the DaySmart API" }, "(API)") : null,
+  );
+}
+
+function togglePlayoffOverride(id) {
+  const g = state.games.find(x => x.id === id);
+  if (!g) return;
+  // Auto → flip to the opposite of the current value; overridden → back to auto.
+  const next = (g.playoffOverride == null) ? !g.isPlayoff : null;
+  g.playoffOverride = next;
+  // Mirror onto the original snapshot so Reset keeps the data correction.
+  const og = state.originalGames.find(x => x.id === id);
+  if (og) og.playoffOverride = next;
+  applyPlayoffCutoff(state.games, state.playoffCutoff);
+  applyPlayoffCutoff(state.originalGames, state.playoffCutoff);
+  save();
+  render();
+}
+
 function renderSchedule() {
   const tb = $("schedule-table").querySelector("tbody");
   const sk = state.sortKey, asc = state.sortAsc;
@@ -295,7 +332,7 @@ function renderSchedule() {
     h("td", null, formatSlotKey(r.g.slotKey, state.timeFormat)),
     h("td", null, r.g.home),
     h("td", null, r.g.away),
-    h("td", null, h("span", { class: `pill ${r.kind}` }, r.kind)),
+    kindCell(r.g),
   )));
 }
 
@@ -414,15 +451,27 @@ function renderGamesPerTeam(a) {
   mount($("games-per-team"), rows);
 
   const note = $("gpt-note");
+  const parts = [];
   if (a.breakdown.gameCount > 0) {
-    mount(note,
+    parts.push(
       h("span", { class: "err" }, "Imbalance detected. "),
       `Median is ${a.median}. `,
       h("em", null, "A date-swap can't fix this — the matchup list itself is uneven."),
     );
   } else {
-    mount(note, `All teams play ${a.median} games. ✓`);
+    parts.push(`All teams play ${a.median} games. ✓`);
   }
+  // Excluded playoff games are otherwise invisible here — a stray playoff flag
+  // in the API data silently skews counts, so always say what was left out.
+  if (!state.includePlayoffs) {
+    const excluded = state.games.filter(g => g.isPlayoff).length;
+    if (excluded > 0) {
+      parts.push(h("div", { class: "muted" },
+        `${excluded} playoff game${excluded === 1 ? "" : "s"} excluded from these counts. `,
+        "Mislabeled? Click the game's kind pill in the schedule table to fix it."));
+    }
+  }
+  mount(note, ...parts);
 }
 
 function renderHomeAway(a) {

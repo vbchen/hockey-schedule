@@ -20,6 +20,7 @@ import {
   formatTime24,
   formatSlotKey,
   applyPlayoffCutoff,
+  playoffSource,
   finalizeGames,
   parsePastedText,
   swapCutoffDate,
@@ -409,6 +410,41 @@ describe("applyPlayoffCutoff", () => {
     const result = applyPlayoffCutoff(games, "2024-12-01T00:00");
     expect(result).toBeUndefined();
     expect(games[0].isPlayoff).toBe(true);
+  });
+  it("playoffOverride=false beats an API playoff flag", () => {
+    const games = [{ ...mkGame(new Date(2025, 0, 1), true), playoffOverride: false }];
+    applyPlayoffCutoff(games, null);
+    expect(games[0].isPlayoff).toBe(false);
+  });
+  it("playoffOverride=true beats being before the cutoff", () => {
+    const games = [{ ...mkGame(new Date(2025, 0, 1)), playoffOverride: true }];
+    applyPlayoffCutoff(games, "2025-06-01T00:00");
+    expect(games[0].isPlayoff).toBe(true);
+  });
+  it("playoffOverride=null falls back to automatic behavior", () => {
+    const games = [
+      { ...mkGame(new Date(2025, 0, 1), true), playoffOverride: null },
+      { ...mkGame(new Date(2025, 0, 2)), playoffOverride: null },
+    ];
+    applyPlayoffCutoff(games, null);
+    expect(games.map(g => g.isPlayoff)).toEqual([true, false]);
+  });
+});
+
+describe("playoffSource", () => {
+  const d = new Date(2025, 0, 15);
+  it("reports manual for either override value", () => {
+    expect(playoffSource({ date: d, playoffOverride: true }, null)).toBe("manual");
+    expect(playoffSource({ date: d, _apiPlayoff: true, playoffOverride: false }, null)).toBe("manual");
+  });
+  it("reports api for API-flagged games without an override", () => {
+    expect(playoffSource({ date: d, _apiPlayoff: true, playoffOverride: null }, null)).toBe("api");
+  });
+  it("reports cutoff for games on/after the playoffs-start date", () => {
+    expect(playoffSource({ date: d, _apiPlayoff: false, playoffOverride: null }, "2025-01-01T00:00")).toBe("cutoff");
+  });
+  it("reports null for a plain regular-season game", () => {
+    expect(playoffSource({ date: d, _apiPlayoff: false, playoffOverride: null }, "2025-06-01T00:00")).toBe(null);
   });
 });
 
@@ -964,5 +1000,14 @@ describe("buildScheduleCsv", () => {
 
   it("returns header-only output for empty games", () => {
     expect(buildScheduleCsv([])).toBe("Date,Day,Time,Location,Home,Away,Kind\r\n");
+  });
+
+  it("neutralizes leading formula characters (spreadsheet injection guard)", () => {
+    const games = [
+      game("g1", "=SUM(A1:A9)", "+Plus Team", "2026-09-14T20:00", { location: "@Rink" }),
+    ];
+    const csv = buildScheduleCsv(games);
+    const lines = csv.trimEnd().split("\r\n");
+    expect(lines[1]).toBe("2026-09-14,Mon,20:00,'@Rink,'=SUM(A1:A9),'+Plus Team,regular");
   });
 });
