@@ -1,5 +1,10 @@
 # Project changelog
 
+## 2026-08-18
+- Added "Export CSV" button to the schedule panel: downloads the loaded
+  schedule (sorted chronologically, RFC 4180 quoting, regular/playoff kind
+  column) for hand-entry or bulk import into DaySmart.
+
 ## 2026-05-04
 - Plan mode: added "Import from DaySmart league" — pulls teams, season
   window, and game slots from a league URL/ref and pre-populates the

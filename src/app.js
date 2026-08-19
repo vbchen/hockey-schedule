@@ -30,6 +30,7 @@ import {
   generateSchedule,
   holidayMap,
   holidayWeekMap,
+  buildScheduleCsv,
 } from "./logic.js";
 
 // ---------- Constants ----------
@@ -1193,6 +1194,27 @@ $("plan-import-btn").addEventListener("click", onImportLeagueForPlan);
 $("plan-edit-btn").addEventListener("click", () => {
   // Just scroll up; the planner is already visible in plan mode.
   $("plan-controls").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+$("export-csv-btn").addEventListener("click", () => {
+  if (!state.games.length) {
+    setStatus("No games to export.", "warn");
+    return;
+  }
+  const csv = buildScheduleCsv(state.games);
+  const slug = (state.league?.name || "schedule")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "schedule";
+  const today = new Date();
+  const stamp = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${slug}-${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 });
 
 $("schedule-table").querySelectorAll("th").forEach(th => {

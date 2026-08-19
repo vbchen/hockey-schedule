@@ -142,6 +142,33 @@ export function formatSlotKey(slotKey, timeFormat) {
   return slotKey.slice(0, sp) + " " + formatTime24(slotKey.slice(sp + 1), timeFormat);
 }
 
+// CSV export — flat schedule rows for hand-entry or bulk import into DaySmart
+// (or any other tool). Sorted chronologically. RFC 4180 quoting: fields with
+// commas, quotes, or newlines are wrapped in double quotes and internal
+// quotes are doubled.
+function csvEscape(v) {
+  const s = v == null ? "" : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function buildScheduleCsv(games) {
+  const header = ["Date", "Day", "Time", "Location", "Home", "Away", "Kind"];
+  const sorted = [...games].sort((a, b) => a.date - b.date);
+  const rows = sorted.map(g => {
+    const d = g.date;
+    return [
+      `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`,
+      WEEKDAY[d.getDay()],
+      `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
+      g.location || "",
+      g.home || "",
+      g.away || "",
+      g.isPlayoff ? "playoff" : "regular",
+    ];
+  });
+  return [header, ...rows].map(r => r.map(csvEscape).join(",")).join("\r\n") + "\r\n";
+}
+
 export function applyPlayoffCutoff(games, cutoff) {
   const cutoffMs = cutoff ? new Date(cutoff).getTime() : null;
   for (const g of games) {

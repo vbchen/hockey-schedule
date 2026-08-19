@@ -32,6 +32,7 @@ import {
   holidaysInRange,
   holidayMap,
   holidayWeekMap,
+  buildScheduleCsv,
 } from "../src/logic.js";
 
 function game(id, home, away, date, { isPlayoff = false, location = "Rink 1" } = {}) {
@@ -932,5 +933,36 @@ describe("holidayMap and holidayWeekMap", () => {
     // The week of 2026-11-16 (Mon) sits between Veterans Day and Thanksgiving
     // and has no holiday — its key should not appear at all.
     expect(wkMap.has("2026-11-16")).toBe(false);
+  });
+});
+
+describe("buildScheduleCsv", () => {
+  it("emits header + rows sorted chronologically", () => {
+    const games = [
+      game("g2", "Pylons", "Brewins", "2026-09-21T21:00", { location: "Rink B" }),
+      game("g1", "Ice Aged", "Nailers", "2026-09-14T20:00", { location: "Rink A" }),
+    ];
+    const csv = buildScheduleCsv(games);
+    const lines = csv.trimEnd().split("\r\n");
+    expect(lines[0]).toBe("Date,Day,Time,Location,Home,Away,Kind");
+    expect(lines[1]).toBe("2026-09-14,Mon,20:00,Rink A,Ice Aged,Nailers,regular");
+    expect(lines[2]).toBe("2026-09-21,Mon,21:00,Rink B,Pylons,Brewins,regular");
+    expect(csv.endsWith("\r\n")).toBe(true);
+  });
+
+  it("marks playoff games and quotes fields containing commas or quotes", () => {
+    const games = [
+      game("p1", `Steve "Slap" Shots`, "Comma, Inc.", "2026-12-07T19:30",
+        { isPlayoff: true, location: "Main, Ice" }),
+    ];
+    const csv = buildScheduleCsv(games);
+    const lines = csv.trimEnd().split("\r\n");
+    expect(lines[1]).toBe(
+      `2026-12-07,Mon,19:30,"Main, Ice","Steve ""Slap"" Shots","Comma, Inc.",playoff`
+    );
+  });
+
+  it("returns header-only output for empty games", () => {
+    expect(buildScheduleCsv([])).toBe("Date,Day,Time,Location,Home,Away,Kind\r\n");
   });
 });
