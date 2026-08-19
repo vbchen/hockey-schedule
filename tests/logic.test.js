@@ -26,6 +26,7 @@ import {
   swapCutoffDate,
   suggestSwaps,
   parseInputRef,
+  eventMatchesLeague,
   expandSlotPattern,
   generateMatchups,
   generateSchedule,
@@ -428,6 +429,22 @@ describe("applyPlayoffCutoff", () => {
     ];
     applyPlayoffCutoff(games, null);
     expect(games.map(g => g.isPlayoff)).toEqual([true, false]);
+  });
+});
+
+describe("eventMatchesLeague", () => {
+  const teamIds = new Set(["41022", "41029"]);
+  it("matches on the event's own league_id (number or string)", () => {
+    expect(eventMatchesLeague({ league_id: 4532 }, "4532", new Set())).toBe(true);
+    expect(eventMatchesLeague({ league_id: "4532" }, "4532", new Set())).toBe(true);
+  });
+  it("matches when either team belongs to the league", () => {
+    expect(eventMatchesLeague({ league_id: null, hteam_id: 41022 }, "4532", teamIds)).toBe(true);
+    expect(eventMatchesLeague({ league_id: null, vteam_id: "41029" }, "4532", teamIds)).toBe(true);
+  });
+  it("rejects unrelated events", () => {
+    expect(eventMatchesLeague({ league_id: 9999, hteam_id: 1, vteam_id: 2 }, "4532", teamIds)).toBe(false);
+    expect(eventMatchesLeague({}, "4532", teamIds)).toBe(false);
   });
 });
 

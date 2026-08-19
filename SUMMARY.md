@@ -1,6 +1,17 @@
 # Project changelog
 
 ## 2026-08-18
+- Fix missing tail-of-season games: DaySmart's filter[league_id] events
+  query silently omits some events (Fall 2026 D: everything after Nov 16,
+  including 3 team-assigned games on Nov 19 and 11 playoff slots, despite
+  all carrying league_id 4532 and publish=true; the dash site's own OR-query
+  has the same gap). fetchLeague now also sweeps the season in 14-day
+  date-window queries (filter[start__gte/lte], which do return them) and
+  merges by event id, keeping events matched by league_id or team ids
+  (eventMatchesLeague). Sweep stops after 2 empty windows past the last
+  known game; a sweep failure falls back to the primary query.
+
+## 2026-08-18
 - Default league on first visit is now the Fall 2026 D Division
   (`ocsportsplex/4532`, was Summer's 4356). Existing visitors keep their
   cached league.

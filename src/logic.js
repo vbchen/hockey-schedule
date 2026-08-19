@@ -128,6 +128,16 @@ export function parseInputRef(s, defaultCompany) {
   return null;
 }
 
+// DaySmart's filter[league_id] events query can silently omit tail-of-season
+// events (observed Fall 2026: games past Nov 16 carried league_id 4532 but
+// were absent from every league/team-filtered query, while date-window
+// queries returned them). An event belongs to the league if it says so
+// itself or if either team is one of the league's teams.
+export function eventMatchesLeague(attrs, leagueId, teamIds) {
+  if (String(attrs.league_id) === String(leagueId)) return true;
+  return teamIds.has(String(attrs.hteam_id)) || teamIds.has(String(attrs.vteam_id));
+}
+
 export function formatTime24(t, timeFormat) {
   if (timeFormat === "24h") return t;
   const [hh, mm] = t.split(":").map(Number);

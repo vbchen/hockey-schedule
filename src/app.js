@@ -27,6 +27,7 @@ import {
   swapCutoffDate,
   suggestSwaps,
   parseInputRef,
+  eventMatchesLeague,
   expandSlotPattern,
   generateSchedule,
   holidayMap,
@@ -162,6 +163,46 @@ function load() {
 
 // ---------- API loader ----------
 
+// DaySmart's filter[league_id] events query can miss tail-of-season events
+// (see eventMatchesLeague in logic.js). Sweep the season in date windows and
+// keep whatever belongs to this league; the caller merges with the primary
+// query by event id. Stops after two consecutive empty windows once past
+// `minThroughMs` (the last date the primary query knew about).
+async function sweepLeagueEvents(company, leagueId, teamIds, fromDate, minThroughMs, headers) {
+  const found = [];
+  const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  let cur = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate() - 3);
+  let emptyStreak = 0;
+  for (let i = 0; i < 20; i++) {
+    const hiDate = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 13);
+    let matches = 0;
+    for (let pageNum = 1; pageNum <= 10; pageNum++) {
+      const res = await fetch(
+        `${API_BASE}/events?company=${encodeURIComponent(company)}` +
+        `&filter%5Bstart__gte%5D=${ymd(cur)}&filter%5Bstart__lte%5D=${ymd(hiDate)}` +
+        `&page%5Bsize%5D=500&page%5Bnumber%5D=${pageNum}`,
+        { headers });
+      if (!res.ok) throw new Error(`Events sweep failed: ${res.status}`);
+      const json = await res.json();
+      for (const e of (json.data || [])) {
+        const a = e.attributes || {};
+        if (a.event_type_id === "g" && eventMatchesLeague(a, leagueId, teamIds)) {
+          found.push(e);
+          matches++;
+        }
+      }
+      if ((json.meta?.page?.["last-page"] || 1) <= pageNum) break;
+    }
+    cur = new Date(hiDate.getFullYear(), hiDate.getMonth(), hiDate.getDate() + 1);
+    if (matches === 0 && cur.getTime() > minThroughMs) {
+      if (++emptyStreak >= 2) break;
+    } else if (matches > 0) {
+      emptyStreak = 0;
+    }
+  }
+  return found;
+}
+
 async function fetchLeague(company, leagueId) {
   const headers = { "Accept": "application/vnd.api+json" };
   const u = (path) => `${API_BASE}/${path}?company=${encodeURIComponent(company)}`;
@@ -192,8 +233,30 @@ async function fetchLeague(company, leagueId) {
 
   const teamById = Object.fromEntries(teams.map(t => [t.id, t.name]));
 
-  const allGameEvents = (eventsJson.data || [])
-    .filter(e => e.attributes?.event_type_id === "g")
+  // Merge the league-filtered query with a date-window sweep — the former
+  // has been observed to omit tail-of-season events (see sweepLeagueEvents).
+  const primaryEvents = (eventsJson.data || []).filter(e => e.attributes?.event_type_id === "g");
+  const rawEvents = [...primaryEvents];
+  const primaryDates = primaryEvents.map(e => parseLocal(e.attributes?.start)).filter(d => !isNaN(d));
+  const sweepFrom = league.startDate ? parseLocal(league.startDate)
+    : primaryDates.length ? new Date(Math.min(...primaryDates.map(d => d.getTime())))
+    : null;
+  if (sweepFrom && !isNaN(sweepFrom)) {
+    const minThroughMs = primaryDates.length ? Math.max(...primaryDates.map(d => d.getTime())) : sweepFrom.getTime();
+    const teamIds = new Set(teams.map(t => t.id));
+    try {
+      const swept = await sweepLeagueEvents(company, leagueId, teamIds, sweepFrom, minThroughMs, headers);
+      const seen = new Set(rawEvents.map(e => String(e.id)));
+      for (const e of swept) {
+        if (!seen.has(String(e.id))) { seen.add(String(e.id)); rawEvents.push(e); }
+      }
+    } catch (e) {
+      // The primary query still gives a usable (possibly truncated) schedule.
+      console.warn("Date-window sweep failed; using league query only.", e);
+    }
+  }
+
+  const allGameEvents = rawEvents
     .map(e => {
       const a = e.attributes || {};
       const home = teamById[String(a.hteam_id)] || null;
