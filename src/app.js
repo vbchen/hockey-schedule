@@ -39,7 +39,7 @@ import {
 const STORAGE_KEY = "hockey-schedule-v1";
 const API_BASE = "https://api.daysmartrecreation.com/v1";
 const FREE_AGENT_PREFIX = "*";
-const DEFAULT_LEAGUE_REF = "ocsportsplex/4356"; // D league — auto-loaded when no cached data
+const DEFAULT_LEAGUE_REF = "ocsportsplex/4532"; // D league (Fall 2026) — auto-loaded when no cached data
 
 // Team colors → background; pick text color for contrast.
 const TEAM_STYLE = {

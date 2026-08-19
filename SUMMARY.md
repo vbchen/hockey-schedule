@@ -1,6 +1,11 @@
 # Project changelog
 
 ## 2026-08-18
+- Default league on first visit is now the Fall 2026 D Division
+  (`ocsportsplex/4532`, was Summer's 4356). Existing visitors keep their
+  cached league.
+
+## 2026-08-18
 - Playoff flags are now visible and correctable: the schedule table's kind
   pill is a click-to-toggle (auto → manual override → auto, dashed border +
   ✎ when overridden, "(API)" tag when the flag came from DaySmart's data),
