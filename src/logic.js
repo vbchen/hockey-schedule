@@ -211,8 +211,11 @@ export function buildBenchAppRows(games, opts = {}) {
       "",
       g.away || "",
       g.home || "",
-      `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`,
-      `${pad2(((hh + 11) % 12) + 1)}:${pad2(d.getMinutes())} ${hh >= 12 ? "PM" : "AM"}`,
+      // Formats from the real template (downloaded from the import page):
+      // Date zero-padded DD/MM/YYYY (example "01/01/2026"), Time with an
+      // unpadded hour ("9:00 PM").
+      `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`,
+      `${((hh + 11) % 12) + 1}:${pad2(d.getMinutes())} ${hh >= 12 ? "PM" : "AM"}`,
       duration,
       g.location || "",
       "",
@@ -221,10 +224,20 @@ export function buildBenchAppRows(games, opts = {}) {
   });
 }
 
+// Mirrors the structure of BenchApp's downloadable template exactly: a
+// "Schedule Template" title row, a blank row, the header on row 3, then
+// data rows. LF line endings, minimal quoting — like the template's own
+// example row. (Data rows starting at row 4 matters: the importer choked
+// on header-first files.)
 export function buildBenchAppCsv(games, opts = {}) {
-  const rows = buildBenchAppRows(games, opts)
-    .map(fields => fields.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
-  return [BENCHAPP_HEADER.join(","), ...rows].join("\n");
+  const blank = ",".repeat(BENCHAPP_HEADER.length - 1);
+  const lines = [
+    "Schedule Template" + blank,
+    blank,
+    BENCHAPP_HEADER.join(","),
+    ...buildBenchAppRows(games, opts).map(fields => fields.map(csvEscape).join(",")),
+  ];
+  return lines.join("\n") + "\n";
 }
 
 // ---- Minimal .xlsx writer (no dependencies) ----

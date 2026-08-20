@@ -1036,16 +1036,21 @@ describe("buildBenchAppCsv", () => {
   const HEADER = "Type,Game Type,Title (Optional),Away,Home,Date,Time,Duration," +
     "Location (Optional),Address (Optional),Notes (Optional)";
 
-  it("emits BenchApp's header and date/time formats (D/M/YYYY, padded 12h time, all fields quoted)", () => {
+  it("mirrors the template structure: title row, blank row, header on row 3, data from row 4", () => {
     const games = [
       game("g1", "Pylons", "Brewins", "2026-09-14T20:00", { location: "Rink A" }),
       game("g2", "Nailers", "Ice Aged", "2026-09-03T09:05"),
     ];
-    const lines = buildBenchAppCsv(games).split("\n");
-    expect(lines[0]).toBe(HEADER);
-    expect(lines[1]).toBe('"GAME","REGULAR","","Ice Aged","Nailers","3/9/2026","09:05 AM","1:30","Rink 1","",""');
-    expect(lines[2]).toBe('"GAME","REGULAR","","Brewins","Pylons","14/9/2026","08:00 PM","1:30","Rink A","",""');
-    expect(lines.length).toBe(3);
+    const csv = buildBenchAppCsv(games);
+    expect(csv.endsWith("\n")).toBe(true);
+    expect(csv).not.toContain("\r");
+    const lines = csv.trimEnd().split("\n");
+    expect(lines[0]).toBe("Schedule Template" + ",".repeat(10));
+    expect(lines[1]).toBe(",".repeat(10));
+    expect(lines[2]).toBe(HEADER);
+    expect(lines[3]).toBe("GAME,REGULAR,,Ice Aged,Nailers,03/09/2026,9:05 AM,1:30,Rink 1,,");
+    expect(lines[4]).toBe("GAME,REGULAR,,Brewins,Pylons,14/09/2026,8:00 PM,1:30,Rink A,,");
+    expect(lines.length).toBe(5);
   });
 
   it("maps playoff games to Game Type PLAYOFF and handles noon/midnight", () => {
@@ -1053,10 +1058,10 @@ describe("buildBenchAppCsv", () => {
       game("p1", "Pylons", "Brewins", "2026-12-07T00:00", { isPlayoff: true }),
       game("p2", "Nailers", "Ice Aged", "2026-12-07T12:00", { isPlayoff: true }),
     ];
-    const lines = buildBenchAppCsv(games).split("\n");
-    expect(lines[1]).toContain('"GAME","PLAYOFF",');
-    expect(lines[1]).toContain("12:00 AM");
-    expect(lines[2]).toContain("12:00 PM");
+    const lines = buildBenchAppCsv(games).trimEnd().split("\n");
+    expect(lines[3]).toContain("GAME,PLAYOFF,");
+    expect(lines[3]).toContain("12:00 AM");
+    expect(lines[4]).toContain("12:00 PM");
   });
 
   it("filters to one team's games when opts.team is set", () => {
@@ -1065,17 +1070,18 @@ describe("buildBenchAppCsv", () => {
       game("g2", "Nailers", "Ice Aged", "2026-09-15T20:00"),
       game("g3", "Ice Aged", "Pylons", "2026-09-16T20:00"),
     ];
-    const lines = buildBenchAppCsv(games, { team: "Pylons" }).split("\n");
-    expect(lines.length).toBe(3);
-    expect(lines[1]).toContain('"Brewins","Pylons"');
-    expect(lines[2]).toContain('"Pylons","Ice Aged"');
+    const lines = buildBenchAppCsv(games, { team: "Pylons" }).trimEnd().split("\n");
+    expect(lines.length).toBe(5);
+    expect(lines[3]).toContain("Brewins,Pylons");
+    expect(lines[4]).toContain("Pylons,Ice Aged");
   });
 
-  it("honors a custom duration and escapes embedded quotes", () => {
-    const games = [game("g1", 'Team "A"', "B", "2026-09-14T20:00")];
-    const lines = buildBenchAppCsv(games, { duration: "1:15" }).split("\n");
-    expect(lines[1]).toContain('"1:15"');
-    expect(lines[1]).toContain('"Team ""A"""');
+  it("honors a custom duration and quotes only fields that need it", () => {
+    const games = [game("g1", "Team, Inc.", "B", "2026-09-14T20:00")];
+    const lines = buildBenchAppCsv(games, { duration: "1:15" }).trimEnd().split("\n");
+    expect(lines[3]).toContain(",1:15,");
+    expect(lines[3]).toContain('"Team, Inc."');
+    expect(lines[3]).toContain("GAME,REGULAR,");
   });
 });
 
@@ -1108,8 +1114,8 @@ describe("buildXlsx / buildBenchAppXlsx", () => {
     const games = [game("g1", "Pylons", "Brewins", "2026-09-14T20:00", { location: "Rink A" })];
     const s = text(buildBenchAppXlsx(games, { team: "Pylons" }));
     expect(s).toContain("Game Type");
-    expect(s).toContain("14/9/2026");
-    expect(s).toContain("08:00 PM");
+    expect(s).toContain("14/09/2026");
+    expect(s).toContain("8:00 PM");
     expect(s).toContain("Pylons");
   });
 });

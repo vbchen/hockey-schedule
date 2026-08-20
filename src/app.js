@@ -33,7 +33,7 @@ import {
   holidayMap,
   holidayWeekMap,
   buildScheduleCsv,
-  buildBenchAppXlsx,
+  buildBenchAppCsv,
 } from "./logic.js";
 
 // ---------- Constants ----------
@@ -1349,13 +1349,12 @@ $("export-benchapp-btn").addEventListener("click", () => {
     return;
   }
   const team = $("benchapp-team").value || null;
-  const xlsx = buildBenchAppXlsx(state.games, { team });
+  const csv = buildBenchAppCsv(state.games, { team });
   const slug = slugify(state.league?.name) || "schedule";
-  downloadFile(xlsx, `${slug}-benchapp-${team ? slugify(team) : "all"}`, "xlsx",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  downloadFile(csv, `${slug}-benchapp-${team ? slugify(team) : "all"}`, "csv", "text/csv;charset=utf-8");
   setStatus(team
-    ? `Exported ${team}'s games as a BenchApp Excel file. In BenchApp, use Schedule → Import.`
-    : "Exported all games as a BenchApp Excel file. In BenchApp, use Schedule → Import.");
+    ? `Exported ${team}'s games in BenchApp's template format. In BenchApp, use Schedule → Import.`
+    : "Exported all games in BenchApp's template format. In BenchApp, use Schedule → Import.");
 });
 
 $("schedule-table").querySelectorAll("th").forEach(th => {

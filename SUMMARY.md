@@ -1,6 +1,13 @@
 # Project changelog
 
 ## 2026-08-20
+- BenchApp export rebuilt against the REAL template (user downloaded it
+  from the import page): title row "Schedule Template", blank row, header
+  on row 3, data from row 4; dates zero-padded DD/MM/YYYY; times with
+  unpadded hour ("9:00 PM"); LF endings; minimal quoting. Button back to
+  CSV ("BenchApp CSV"); the xlsx writer stays in logic.js as a fallback.
+
+## 2026-08-20
 - BenchApp export switched from CSV to a real .xlsx (BenchApp's CSV path
   kept hanging on "Preparing import data..." regardless of format tweaks).
   Added a dependency-free xlsx writer in logic.js: stored-entry ZIP with
