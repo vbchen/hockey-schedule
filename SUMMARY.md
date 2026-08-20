@@ -1,8 +1,13 @@
 # Project changelog
 
 ## 2026-08-20
+- BenchApp export date format fixed to DD/MM/YYYY — the current BenchApp
+  template requires it; the old 2015 xls template's "Tue, Jan 19, 2014"
+  format is rejected by today's importer.
+
+## 2026-08-20
 - Added BenchApp-format CSV export (buildBenchAppCsv): official template
-  columns (Type/Game Type/Away/Home/Date "Tue, Jan 19, 2014"/Time "6:30 PM"/
+  columns (Type/Game Type/Away/Home/Date/Time "6:30 PM"/
   Duration 1:30/Location), REGULAR/PLAYOFF from isPlayoff. New team dropdown
   next to the button filters to one team's games, since BenchApp imports are
   per-team and match team names exactly.

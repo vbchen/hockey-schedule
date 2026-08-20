@@ -1041,8 +1041,8 @@ describe("buildBenchAppCsv", () => {
     ];
     const lines = buildBenchAppCsv(games).trimEnd().split("\r\n");
     expect(lines[0]).toBe(HEADER);
-    expect(lines[1]).toBe("GAME,REGULAR,,Ice Aged,Nailers,\"Thu, Sep 3, 2026\",9:05 AM,1:30,Rink 1,,");
-    expect(lines[2]).toBe("GAME,REGULAR,,Brewins,Pylons,\"Mon, Sep 14, 2026\",8:00 PM,1:30,Rink A,,");
+    expect(lines[1]).toBe("GAME,REGULAR,,Ice Aged,Nailers,03/09/2026,9:05 AM,1:30,Rink 1,,");
+    expect(lines[2]).toBe("GAME,REGULAR,,Brewins,Pylons,14/09/2026,8:00 PM,1:30,Rink A,,");
   });
 
   it("maps playoff games to Game Type PLAYOFF and handles noon/midnight", () => {

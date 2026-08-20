@@ -184,14 +184,12 @@ export function buildScheduleCsv(games) {
 }
 
 // BenchApp schedule-import CSV (Schedule → Import in BenchApp). Column set
-// and value formats from BenchApp's official template
-// (benchapp.com/downloads/templates/schedule-import-template.xls.zip):
-// Type GAME/SCRIMMAGE/PRACTICE/EVENT; Game Type REGULAR/PLAYOFF/PRE-SEASON/
-// TOURNAMENT; Date "Tue, Jan 19, 2014"; Time "6:30 PM"; Duration "H:MM".
+// from BenchApp's template: Type GAME/SCRIMMAGE/PRACTICE/EVENT; Game Type
+// REGULAR/PLAYOFF/PRE-SEASON/TOURNAMENT; Date DD/MM/YYYY (the current
+// template's format — the old 2015 xls said "Tue, Jan 19, 2014", which the
+// importer now rejects); Time "6:30 PM"; Duration "H:MM".
 // BenchApp matches teams by exact name and creates new ones otherwise, so
 // imports are per-team — pass opts.team to filter to that team's games.
-const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 export function buildBenchAppCsv(games, opts = {}) {
   const duration = opts.duration || "1:30";
   const team = opts.team || null;
@@ -210,7 +208,7 @@ export function buildBenchAppCsv(games, opts = {}) {
       "",
       g.away || "",
       g.home || "",
-      `${WEEKDAY[d.getDay()]}, ${MONTH_ABBR[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`,
+      `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`,
       `${((hh + 11) % 12) + 1}:${pad2(d.getMinutes())} ${hh >= 12 ? "PM" : "AM"}`,
       duration,
       g.location || "",
