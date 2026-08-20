@@ -1034,15 +1034,16 @@ describe("buildBenchAppCsv", () => {
   const HEADER = "Type,Game Type,Title (Optional),Away,Home,Date,Time,Duration," +
     "Location (Optional),Address (Optional),Notes (Optional)";
 
-  it("emits BenchApp's header and date/time formats", () => {
+  it("emits BenchApp's header and date/time formats (D/M/YYYY, padded 12h time, all fields quoted)", () => {
     const games = [
       game("g1", "Pylons", "Brewins", "2026-09-14T20:00", { location: "Rink A" }),
       game("g2", "Nailers", "Ice Aged", "2026-09-03T09:05"),
     ];
-    const lines = buildBenchAppCsv(games).trimEnd().split("\r\n");
+    const lines = buildBenchAppCsv(games).split("\n");
     expect(lines[0]).toBe(HEADER);
-    expect(lines[1]).toBe("GAME,REGULAR,,Ice Aged,Nailers,03/09/2026,9:05 AM,1:30,Rink 1,,");
-    expect(lines[2]).toBe("GAME,REGULAR,,Brewins,Pylons,14/09/2026,8:00 PM,1:30,Rink A,,");
+    expect(lines[1]).toBe('"GAME","REGULAR","","Ice Aged","Nailers","3/9/2026","09:05 AM","1:30","Rink 1","",""');
+    expect(lines[2]).toBe('"GAME","REGULAR","","Brewins","Pylons","14/9/2026","08:00 PM","1:30","Rink A","",""');
+    expect(lines.length).toBe(3);
   });
 
   it("maps playoff games to Game Type PLAYOFF and handles noon/midnight", () => {
@@ -1050,8 +1051,8 @@ describe("buildBenchAppCsv", () => {
       game("p1", "Pylons", "Brewins", "2026-12-07T00:00", { isPlayoff: true }),
       game("p2", "Nailers", "Ice Aged", "2026-12-07T12:00", { isPlayoff: true }),
     ];
-    const lines = buildBenchAppCsv(games).trimEnd().split("\r\n");
-    expect(lines[1]).toContain("GAME,PLAYOFF,");
+    const lines = buildBenchAppCsv(games).split("\n");
+    expect(lines[1]).toContain('"GAME","PLAYOFF",');
     expect(lines[1]).toContain("12:00 AM");
     expect(lines[2]).toContain("12:00 PM");
   });
@@ -1062,15 +1063,16 @@ describe("buildBenchAppCsv", () => {
       game("g2", "Nailers", "Ice Aged", "2026-09-15T20:00"),
       game("g3", "Ice Aged", "Pylons", "2026-09-16T20:00"),
     ];
-    const lines = buildBenchAppCsv(games, { team: "Pylons" }).trimEnd().split("\r\n");
+    const lines = buildBenchAppCsv(games, { team: "Pylons" }).split("\n");
     expect(lines.length).toBe(3);
-    expect(lines[1]).toContain("Brewins,Pylons");
-    expect(lines[2]).toContain("Pylons,Ice Aged");
+    expect(lines[1]).toContain('"Brewins","Pylons"');
+    expect(lines[2]).toContain('"Pylons","Ice Aged"');
   });
 
-  it("honors a custom duration", () => {
-    const games = [game("g1", "A", "B", "2026-09-14T20:00")];
-    const lines = buildBenchAppCsv(games, { duration: "1:15" }).trimEnd().split("\r\n");
-    expect(lines[1]).toContain(",1:15,");
+  it("honors a custom duration and escapes embedded quotes", () => {
+    const games = [game("g1", 'Team "A"', "B", "2026-09-14T20:00")];
+    const lines = buildBenchAppCsv(games, { duration: "1:15" }).split("\n");
+    expect(lines[1]).toContain('"1:15"');
+    expect(lines[1]).toContain('"Team ""A"""');
   });
 });

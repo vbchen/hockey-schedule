@@ -185,38 +185,40 @@ export function buildScheduleCsv(games) {
 
 // BenchApp schedule-import CSV (Schedule → Import in BenchApp). Column set
 // from BenchApp's template: Type GAME/SCRIMMAGE/PRACTICE/EVENT; Game Type
-// REGULAR/PLAYOFF/PRE-SEASON/TOURNAMENT; Date DD/MM/YYYY (the current
-// template's format — the old 2015 xls said "Tue, Jan 19, 2014", which the
-// importer now rejects); Time "6:30 PM"; Duration "H:MM".
+// REGULAR/PLAYOFF/PRE-SEASON/TOURNAMENT; Duration "H:MM".
+// Output style deliberately mirrors a converter known to work with the
+// current importer (snoking-to-benchapp-csv): dates D/M/YYYY without
+// leading zeros, times hh:mm AM/PM with a leading zero, every data field
+// quoted, plain \n line endings.
 // BenchApp matches teams by exact name and creates new ones otherwise, so
 // imports are per-team — pass opts.team to filter to that team's games.
 export function buildBenchAppCsv(games, opts = {}) {
   const duration = opts.duration || "1:30";
   const team = opts.team || null;
-  const header = [
-    "Type", "Game Type", "Title (Optional)", "Away", "Home", "Date", "Time",
-    "Duration", "Location (Optional)", "Address (Optional)", "Notes (Optional)",
-  ];
+  const header =
+    "Type,Game Type,Title (Optional),Away,Home,Date,Time," +
+    "Duration,Location (Optional),Address (Optional),Notes (Optional)";
   const filtered = team ? games.filter(g => g.home === team || g.away === team) : games;
   const sorted = [...filtered].sort((a, b) => a.date - b.date);
   const rows = sorted.map(g => {
     const d = g.date;
     const hh = d.getHours();
-    return [
+    const fields = [
       "GAME",
       g.isPlayoff ? "PLAYOFF" : "REGULAR",
       "",
       g.away || "",
       g.home || "",
-      `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`,
-      `${((hh + 11) % 12) + 1}:${pad2(d.getMinutes())} ${hh >= 12 ? "PM" : "AM"}`,
+      `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`,
+      `${pad2(((hh + 11) % 12) + 1)}:${pad2(d.getMinutes())} ${hh >= 12 ? "PM" : "AM"}`,
       duration,
       g.location || "",
       "",
       "",
     ];
+    return fields.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",");
   });
-  return [header, ...rows].map(r => r.map(csvEscape).join(",")).join("\r\n") + "\r\n";
+  return [header, ...rows].join("\n");
 }
 
 export function applyPlayoffCutoff(games, cutoff) {

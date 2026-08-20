@@ -1,6 +1,13 @@
 # Project changelog
 
 ## 2026-08-20
+- BenchApp export now byte-matches the output style of a converter proven
+  against the current importer (snoking-to-benchapp-csv): dates D/M/YYYY
+  without leading zeros, times hh:mm AM/PM with leading zero, every data
+  field quoted, \n line endings. (Import had parsed 13 events but hung on
+  "Preparing import data..." with padded DD/MM/YYYY and minimal quoting.)
+
+## 2026-08-20
 - BenchApp export date format fixed to DD/MM/YYYY — the current BenchApp
   template requires it; the old 2015 xls template's "Tue, Jan 19, 2014"
   format is rejected by today's importer.
