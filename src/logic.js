@@ -183,6 +183,44 @@ export function buildScheduleCsv(games) {
   return [header, ...rows].map(r => r.map(csvEscape).join(",")).join("\r\n") + "\r\n";
 }
 
+// BenchApp schedule-import CSV (Schedule → Import in BenchApp). Column set
+// and value formats from BenchApp's official template
+// (benchapp.com/downloads/templates/schedule-import-template.xls.zip):
+// Type GAME/SCRIMMAGE/PRACTICE/EVENT; Game Type REGULAR/PLAYOFF/PRE-SEASON/
+// TOURNAMENT; Date "Tue, Jan 19, 2014"; Time "6:30 PM"; Duration "H:MM".
+// BenchApp matches teams by exact name and creates new ones otherwise, so
+// imports are per-team — pass opts.team to filter to that team's games.
+const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function buildBenchAppCsv(games, opts = {}) {
+  const duration = opts.duration || "1:30";
+  const team = opts.team || null;
+  const header = [
+    "Type", "Game Type", "Title (Optional)", "Away", "Home", "Date", "Time",
+    "Duration", "Location (Optional)", "Address (Optional)", "Notes (Optional)",
+  ];
+  const filtered = team ? games.filter(g => g.home === team || g.away === team) : games;
+  const sorted = [...filtered].sort((a, b) => a.date - b.date);
+  const rows = sorted.map(g => {
+    const d = g.date;
+    const hh = d.getHours();
+    return [
+      "GAME",
+      g.isPlayoff ? "PLAYOFF" : "REGULAR",
+      "",
+      g.away || "",
+      g.home || "",
+      `${WEEKDAY[d.getDay()]}, ${MONTH_ABBR[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`,
+      `${((hh + 11) % 12) + 1}:${pad2(d.getMinutes())} ${hh >= 12 ? "PM" : "AM"}`,
+      duration,
+      g.location || "",
+      "",
+      "",
+    ];
+  });
+  return [header, ...rows].map(r => r.map(csvEscape).join(",")).join("\r\n") + "\r\n";
+}
+
 export function applyPlayoffCutoff(games, cutoff) {
   const cutoffMs = cutoff ? new Date(cutoff).getTime() : null;
   for (const g of games) {

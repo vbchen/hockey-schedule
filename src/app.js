@@ -33,6 +33,7 @@ import {
   holidayMap,
   holidayWeekMap,
   buildScheduleCsv,
+  buildBenchAppCsv,
 } from "./logic.js";
 
 // ---------- Constants ----------
@@ -322,6 +323,13 @@ function render() {
     : `${state.games.length} games • ${teams.length} teams`;
   const swapped = state.swapsApplied.length ? ` • ${state.swapsApplied.length} swap${state.swapsApplied.length===1?"":"s"} applied` : "";
   $("loaded-summary").textContent = summary + swapped;
+
+  const teamSel = $("benchapp-team");
+  const prevTeam = teamSel.value;
+  mount(teamSel,
+    h("option", { value: "" }, "All teams"),
+    teams.map(t => h("option", { value: t, selected: t === prevTeam ? "" : null }, t)),
+  );
 
   const opts = { slotView: state.slotView, earlyEnd: state.earlyEnd, lateStart: state.lateStart };
   const analysis = analyze(state.games, state.includePlayoffs, opts);
@@ -1308,25 +1316,45 @@ $("plan-edit-btn").addEventListener("click", () => {
   $("plan-controls").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
-$("export-csv-btn").addEventListener("click", () => {
-  if (!state.games.length) {
-    setStatus("No games to export.", "warn");
-    return;
-  }
-  const csv = buildScheduleCsv(state.games);
-  const slug = (state.league?.name || "schedule")
-    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "schedule";
+function slugify(s) {
+  return (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function downloadCsv(csv, baseName) {
   const today = new Date();
   const stamp = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${slug}-${stamp}.csv`;
+  a.download = `${baseName}-${stamp}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+$("export-csv-btn").addEventListener("click", () => {
+  if (!state.games.length) {
+    setStatus("No games to export.", "warn");
+    return;
+  }
+  const slug = slugify(state.league?.name) || "schedule";
+  downloadCsv(buildScheduleCsv(state.games), slug);
+});
+
+$("export-benchapp-btn").addEventListener("click", () => {
+  if (!state.games.length) {
+    setStatus("No games to export.", "warn");
+    return;
+  }
+  const team = $("benchapp-team").value || null;
+  const csv = buildBenchAppCsv(state.games, { team });
+  const slug = slugify(state.league?.name) || "schedule";
+  downloadCsv(csv, `${slug}-benchapp-${team ? slugify(team) : "all"}`);
+  setStatus(team
+    ? `Exported ${team}'s games in BenchApp format. In BenchApp, use Schedule → Import.`
+    : "Exported all games in BenchApp format. In BenchApp, use Schedule → Import.");
 });
 
 $("schedule-table").querySelectorAll("th").forEach(th => {

@@ -35,6 +35,7 @@ import {
   holidayMap,
   holidayWeekMap,
   buildScheduleCsv,
+  buildBenchAppCsv,
 } from "../src/logic.js";
 
 function game(id, home, away, date, { isPlayoff = false, location = "Rink 1" } = {}) {
@@ -1026,5 +1027,50 @@ describe("buildScheduleCsv", () => {
     const csv = buildScheduleCsv(games);
     const lines = csv.trimEnd().split("\r\n");
     expect(lines[1]).toBe("2026-09-14,Mon,20:00,'@Rink,'=SUM(A1:A9),'+Plus Team,regular");
+  });
+});
+
+describe("buildBenchAppCsv", () => {
+  const HEADER = "Type,Game Type,Title (Optional),Away,Home,Date,Time,Duration," +
+    "Location (Optional),Address (Optional),Notes (Optional)";
+
+  it("emits BenchApp's header and date/time formats", () => {
+    const games = [
+      game("g1", "Pylons", "Brewins", "2026-09-14T20:00", { location: "Rink A" }),
+      game("g2", "Nailers", "Ice Aged", "2026-09-03T09:05"),
+    ];
+    const lines = buildBenchAppCsv(games).trimEnd().split("\r\n");
+    expect(lines[0]).toBe(HEADER);
+    expect(lines[1]).toBe("GAME,REGULAR,,Ice Aged,Nailers,\"Thu, Sep 3, 2026\",9:05 AM,1:30,Rink 1,,");
+    expect(lines[2]).toBe("GAME,REGULAR,,Brewins,Pylons,\"Mon, Sep 14, 2026\",8:00 PM,1:30,Rink A,,");
+  });
+
+  it("maps playoff games to Game Type PLAYOFF and handles noon/midnight", () => {
+    const games = [
+      game("p1", "Pylons", "Brewins", "2026-12-07T00:00", { isPlayoff: true }),
+      game("p2", "Nailers", "Ice Aged", "2026-12-07T12:00", { isPlayoff: true }),
+    ];
+    const lines = buildBenchAppCsv(games).trimEnd().split("\r\n");
+    expect(lines[1]).toContain("GAME,PLAYOFF,");
+    expect(lines[1]).toContain("12:00 AM");
+    expect(lines[2]).toContain("12:00 PM");
+  });
+
+  it("filters to one team's games when opts.team is set", () => {
+    const games = [
+      game("g1", "Pylons", "Brewins", "2026-09-14T20:00"),
+      game("g2", "Nailers", "Ice Aged", "2026-09-15T20:00"),
+      game("g3", "Ice Aged", "Pylons", "2026-09-16T20:00"),
+    ];
+    const lines = buildBenchAppCsv(games, { team: "Pylons" }).trimEnd().split("\r\n");
+    expect(lines.length).toBe(3);
+    expect(lines[1]).toContain("Brewins,Pylons");
+    expect(lines[2]).toContain("Pylons,Ice Aged");
+  });
+
+  it("honors a custom duration", () => {
+    const games = [game("g1", "A", "B", "2026-09-14T20:00")];
+    const lines = buildBenchAppCsv(games, { duration: "1:15" }).trimEnd().split("\r\n");
+    expect(lines[1]).toContain(",1:15,");
   });
 });

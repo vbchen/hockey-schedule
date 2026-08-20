@@ -1,5 +1,12 @@
 # Project changelog
 
+## 2026-08-20
+- Added BenchApp-format CSV export (buildBenchAppCsv): official template
+  columns (Type/Game Type/Away/Home/Date "Tue, Jan 19, 2014"/Time "6:30 PM"/
+  Duration 1:30/Location), REGULAR/PLAYOFF from isPlayoff. New team dropdown
+  next to the button filters to one team's games, since BenchApp imports are
+  per-team and match team names exactly.
+
 ## 2026-08-18
 - Fix missing tail-of-season games: DaySmart's filter[league_id] events
   query silently omits some events (Fall 2026 D: everything after Nov 16,
