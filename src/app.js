@@ -28,6 +28,7 @@ import {
   suggestSwaps,
   parseInputRef,
   eventMatchesLeague,
+  mergeResourceNames,
   expandSlotPattern,
   generateSchedule,
   holidayMap,
@@ -169,7 +170,7 @@ function load() {
 // keep whatever belongs to this league; the caller merges with the primary
 // query by event id. Stops after two consecutive empty windows once past
 // `minThroughMs` (the last date the primary query knew about).
-async function sweepLeagueEvents(company, leagueId, teamIds, fromDate, minThroughMs, headers) {
+async function sweepLeagueEvents(company, leagueId, teamIds, fromDate, minThroughMs, headers, resourceNames) {
   const found = [];
   const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   let cur = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate() - 3);
@@ -181,10 +182,11 @@ async function sweepLeagueEvents(company, leagueId, teamIds, fromDate, minThroug
       const res = await fetch(
         `${API_BASE}/events?company=${encodeURIComponent(company)}` +
         `&filter%5Bstart__gte%5D=${ymd(cur)}&filter%5Bstart__lte%5D=${ymd(hiDate)}` +
-        `&page%5Bsize%5D=500&page%5Bnumber%5D=${pageNum}`,
+        `&include=resource.facility&page%5Bsize%5D=500&page%5Bnumber%5D=${pageNum}`,
         { headers });
       if (!res.ok) throw new Error(`Events sweep failed: ${res.status}`);
       const json = await res.json();
+      if (resourceNames) mergeResourceNames(json.included, resourceNames);
       for (const e of (json.data || [])) {
         const a = e.attributes || {};
         if (a.event_type_id === "g" && eventMatchesLeague(a, leagueId, teamIds)) {
@@ -211,7 +213,7 @@ async function fetchLeague(company, leagueId) {
   const [leagueRes, teamsRes, eventsRes] = await Promise.all([
     fetch(u(`leagues/${leagueId}`), { headers }),
     fetch(u(`leagues/${leagueId}/teams`) + `&page%5Bsize%5D=100`, { headers }),
-    fetch(u(`events`) + `&filter%5Bleague_id%5D=${leagueId}&page%5Bsize%5D=500`, { headers }),
+    fetch(u(`events`) + `&filter%5Bleague_id%5D=${leagueId}&include=resource.facility&page%5Bsize%5D=500`, { headers }),
   ]);
   if (!leagueRes.ok) throw new Error(`League fetch failed: ${leagueRes.status}`);
   if (!teamsRes.ok) throw new Error(`Teams fetch failed: ${teamsRes.status}`);
@@ -234,6 +236,8 @@ async function fetchLeague(company, leagueId) {
 
   const teamById = Object.fromEntries(teams.map(t => [t.id, t.name]));
 
+  const resourceNames = mergeResourceNames(eventsJson.included);
+
   // Merge the league-filtered query with a date-window sweep — the former
   // has been observed to omit tail-of-season events (see sweepLeagueEvents).
   const primaryEvents = (eventsJson.data || []).filter(e => e.attributes?.event_type_id === "g");
@@ -246,7 +250,7 @@ async function fetchLeague(company, leagueId) {
     const minThroughMs = primaryDates.length ? Math.max(...primaryDates.map(d => d.getTime())) : sweepFrom.getTime();
     const teamIds = new Set(teams.map(t => t.id));
     try {
-      const swept = await sweepLeagueEvents(company, leagueId, teamIds, sweepFrom, minThroughMs, headers);
+      const swept = await sweepLeagueEvents(company, leagueId, teamIds, sweepFrom, minThroughMs, headers, resourceNames);
       const seen = new Set(rawEvents.map(e => String(e.id)));
       for (const e of swept) {
         if (!seen.has(String(e.id))) { seen.add(String(e.id)); rawEvents.push(e); }
@@ -266,7 +270,9 @@ async function fetchLeague(company, leagueId) {
         id: `api-${e.id}`,
         date: parseLocal(a.start),
         home, away,
-        location: a.resource_id ? `Resource ${a.resource_id}` : null,
+        location: a.resource_id
+          ? (resourceNames[String(a.resource_id)] || `Resource ${a.resource_id}`)
+          : null,
         _apiPlayoff: a.sub_type === "playoff",
         isPlayoff: false,
         playoffOverride: null,

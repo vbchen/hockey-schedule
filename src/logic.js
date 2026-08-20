@@ -138,6 +138,25 @@ export function eventMatchesLeague(attrs, leagueId, teamIds) {
   return teamIds.has(String(attrs.hteam_id)) || teamIds.has(String(attrs.vteam_id));
 }
 
+// Build resource_id → "Facility: Resource" display names from a JSON:API
+// `included` array (include=resource.facility). Merges into `map` so
+// multiple responses (primary query + sweep pages) can accumulate.
+export function mergeResourceNames(included, map = {}) {
+  const facilities = {};
+  for (const inc of included || []) {
+    if (inc.type === "facilities") facilities[String(inc.id)] = inc.attributes?.name || null;
+  }
+  for (const inc of included || []) {
+    if (inc.type === "resources") {
+      const a = inc.attributes || {};
+      const name = a.name || `Resource ${inc.id}`;
+      const fac = facilities[String(a.facility_id)];
+      map[String(inc.id)] = fac ? `${fac}: ${name}` : name;
+    }
+  }
+  return map;
+}
+
 export function formatTime24(t, timeFormat) {
   if (timeFormat === "24h") return t;
   const [hh, mm] = t.split(":").map(Number);

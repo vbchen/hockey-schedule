@@ -1,6 +1,14 @@
 # Project changelog
 
 ## 2026-08-20
+- Resolve DaySmart resource ids to real names ("Orange County Sportsplex:
+  Ice Rink" instead of "Resource 1"): events queries now pass
+  include=resource.facility and mergeResourceNames() builds the id → name
+  map from the JSON:API included data, accumulating across the primary
+  query and all sweep pages. Shows up in CSV/BenchApp exports and planner
+  slot locations.
+
+## 2026-08-20
 - BenchApp export rebuilt against the REAL template (user downloaded it
   from the import page): title row "Schedule Template", blank row, header
   on row 3, data from row 4; dates zero-padded DD/MM/YYYY; times with

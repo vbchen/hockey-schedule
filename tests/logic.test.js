@@ -27,6 +27,7 @@ import {
   suggestSwaps,
   parseInputRef,
   eventMatchesLeague,
+  mergeResourceNames,
   expandSlotPattern,
   generateMatchups,
   generateSchedule,
@@ -448,6 +449,30 @@ describe("eventMatchesLeague", () => {
   it("rejects unrelated events", () => {
     expect(eventMatchesLeague({ league_id: 9999, hteam_id: 1, vteam_id: 2 }, "4532", teamIds)).toBe(false);
     expect(eventMatchesLeague({}, "4532", teamIds)).toBe(false);
+  });
+});
+
+describe("mergeResourceNames", () => {
+  it("joins facility and resource names, keyed by resource id", () => {
+    const included = [
+      { type: "facilities", id: 1, attributes: { name: "Orange County Sportsplex" } },
+      { type: "resources", id: 1, attributes: { name: "Ice Rink", facility_id: 1 } },
+    ];
+    expect(mergeResourceNames(included)).toEqual({ "1": "Orange County Sportsplex: Ice Rink" });
+  });
+  it("falls back to the bare resource name without a facility, and accumulates across calls", () => {
+    const map = mergeResourceNames([
+      { type: "resources", id: 2, attributes: { name: "Rink B", facility_id: 99 } },
+    ]);
+    mergeResourceNames([
+      { type: "facilities", id: 1, attributes: { name: "Sportsplex" } },
+      { type: "resources", id: 3, attributes: { name: "Rink C", facility_id: 1 } },
+    ], map);
+    expect(map).toEqual({ "2": "Rink B", "3": "Sportsplex: Rink C" });
+  });
+  it("tolerates missing input", () => {
+    expect(mergeResourceNames(undefined)).toEqual({});
+    expect(mergeResourceNames([{ type: "resources", id: 4, attributes: {} }])).toEqual({ "4": "Resource 4" });
   });
 });
 
