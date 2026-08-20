@@ -36,6 +36,8 @@ import {
   holidayWeekMap,
   buildScheduleCsv,
   buildBenchAppCsv,
+  buildBenchAppXlsx,
+  buildXlsx,
 } from "../src/logic.js";
 
 function game(id, home, away, date, { isPlayoff = false, location = "Rink 1" } = {}) {
@@ -1074,5 +1076,40 @@ describe("buildBenchAppCsv", () => {
     const lines = buildBenchAppCsv(games, { duration: "1:15" }).split("\n");
     expect(lines[1]).toContain('"1:15"');
     expect(lines[1]).toContain('"Team ""A"""');
+  });
+});
+
+describe("buildXlsx / buildBenchAppXlsx", () => {
+  const text = (bytes) => new TextDecoder("latin1").decode(bytes);
+
+  it("produces a ZIP container with the expected xlsx parts", () => {
+    const out = buildXlsx([["A", "B"], ["1", "2"]]);
+    expect(out).toBeInstanceOf(Uint8Array);
+    // ZIP local-header magic
+    expect([...out.slice(0, 4)]).toEqual([0x50, 0x4B, 0x03, 0x04]);
+    const s = text(out);
+    for (const part of ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml",
+      "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/worksheets/sheet1.xml"]) {
+      expect(s).toContain(part);
+    }
+    // ZIP end-of-central-directory magic present
+    expect(s).toContain("PK\x05\x06");
+  });
+
+  it("stores cell values as inline strings with XML escaping", () => {
+    const out = buildXlsx([["a<b", 'q"uote']]);
+    const s = text(out);
+    expect(s).toContain("a&lt;b");
+    expect(s).toContain("q&quot;uote");
+    expect(s).toContain('t="inlineStr"');
+  });
+
+  it("BenchApp xlsx contains the header and formatted game rows", () => {
+    const games = [game("g1", "Pylons", "Brewins", "2026-09-14T20:00", { location: "Rink A" })];
+    const s = text(buildBenchAppXlsx(games, { team: "Pylons" }));
+    expect(s).toContain("Game Type");
+    expect(s).toContain("14/9/2026");
+    expect(s).toContain("08:00 PM");
+    expect(s).toContain("Pylons");
   });
 });

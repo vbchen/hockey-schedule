@@ -1,6 +1,15 @@
 # Project changelog
 
 ## 2026-08-20
+- BenchApp export switched from CSV to a real .xlsx (BenchApp's CSV path
+  kept hanging on "Preparing import data..." regardless of format tweaks).
+  Added a dependency-free xlsx writer in logic.js: stored-entry ZIP with
+  CRC32 + minimal SpreadsheetML using inline strings; validated with
+  zipfile/unzip and XML well-formedness checks. buildBenchAppRows now
+  feeds both buildBenchAppCsv (kept) and buildBenchAppXlsx (used by the
+  button, now labeled "BenchApp XLSX").
+
+## 2026-08-20
 - BenchApp export now byte-matches the output style of a converter proven
   against the current importer (snoking-to-benchapp-csv): dates D/M/YYYY
   without leading zeros, times hh:mm AM/PM with leading zero, every data

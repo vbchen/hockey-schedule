@@ -192,18 +192,20 @@ export function buildScheduleCsv(games) {
 // quoted, plain \n line endings.
 // BenchApp matches teams by exact name and creates new ones otherwise, so
 // imports are per-team — pass opts.team to filter to that team's games.
-export function buildBenchAppCsv(games, opts = {}) {
+export const BENCHAPP_HEADER = [
+  "Type", "Game Type", "Title (Optional)", "Away", "Home", "Date", "Time",
+  "Duration", "Location (Optional)", "Address (Optional)", "Notes (Optional)",
+];
+
+export function buildBenchAppRows(games, opts = {}) {
   const duration = opts.duration || "1:30";
   const team = opts.team || null;
-  const header =
-    "Type,Game Type,Title (Optional),Away,Home,Date,Time," +
-    "Duration,Location (Optional),Address (Optional),Notes (Optional)";
   const filtered = team ? games.filter(g => g.home === team || g.away === team) : games;
   const sorted = [...filtered].sort((a, b) => a.date - b.date);
-  const rows = sorted.map(g => {
+  return sorted.map(g => {
     const d = g.date;
     const hh = d.getHours();
-    const fields = [
+    return [
       "GAME",
       g.isPlayoff ? "PLAYOFF" : "REGULAR",
       "",
@@ -216,9 +218,140 @@ export function buildBenchAppCsv(games, opts = {}) {
       "",
       "",
     ];
-    return fields.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",");
   });
-  return [header, ...rows].join("\n");
+}
+
+export function buildBenchAppCsv(games, opts = {}) {
+  const rows = buildBenchAppRows(games, opts)
+    .map(fields => fields.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+  return [BENCHAPP_HEADER.join(","), ...rows].join("\n");
+}
+
+// ---- Minimal .xlsx writer (no dependencies) ----
+// An .xlsx file is a ZIP of XML parts. We emit stored (uncompressed) ZIP
+// entries and a single worksheet using inline strings, which every Excel
+// parser (Excel, SheetJS, openpyxl, ...) understands.
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function zipStore(files) {
+  // files: [{name, bytes}] → Uint8Array of a ZIP with stored entries
+  const enc = new TextEncoder();
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  const u16 = (v) => [v & 0xFF, (v >> 8) & 0xFF];
+  const u32 = (v) => [v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >>> 24) & 0xFF];
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const crc = crc32(f.bytes);
+    const local = new Uint8Array([
+      ...u32(0x04034B50), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0x21),
+      ...u32(crc), ...u32(f.bytes.length), ...u32(f.bytes.length),
+      ...u16(name.length), ...u16(0),
+    ]);
+    chunks.push(local, name, f.bytes);
+    central.push({ name, crc, size: f.bytes.length, offset });
+    offset += local.length + name.length + f.bytes.length;
+  }
+  const centralStart = offset;
+  for (const c of central) {
+    const rec = new Uint8Array([
+      ...u32(0x02014B50), ...u16(20), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0x21),
+      ...u32(c.crc), ...u32(c.size), ...u32(c.size),
+      ...u16(c.name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
+      ...u32(0), ...u32(c.offset),
+    ]);
+    chunks.push(rec, c.name);
+    offset += rec.length + c.name.length;
+  }
+  chunks.push(new Uint8Array([
+    ...u32(0x06054B50), ...u16(0), ...u16(0), ...u16(central.length), ...u16(central.length),
+    ...u32(offset - centralStart), ...u32(centralStart), ...u16(0),
+  ]));
+  const total = chunks.reduce((s, c) => s + c.length, 0);
+  const out = new Uint8Array(total);
+  let p = 0;
+  for (const c of chunks) { out.set(c, p); p += c.length; }
+  return out;
+}
+
+function xmlEscape(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+function colLetter(i) {
+  let s = "";
+  for (let n = i; n >= 0; n = Math.floor(n / 26) - 1) {
+    s = String.fromCharCode(65 + (n % 26)) + s;
+  }
+  return s;
+}
+
+export function buildXlsx(rows, sheetName = "Sheet1") {
+  const enc = new TextEncoder();
+  const XMLDECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const sheetRows = rows.map((cells, r) => {
+    const cs = cells.map((v, c) =>
+      `<c r="${colLetter(c)}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(v)}</t></is></c>`
+    ).join("");
+    return `<row r="${r + 1}">${cs}</row>`;
+  }).join("");
+  const files = [
+    ["[Content_Types].xml", XMLDECL +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      '</Types>'],
+    ["_rels/.rels", XMLDECL +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>'],
+    ["xl/workbook.xml", XMLDECL +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      `<sheets><sheet name="${xmlEscape(sheetName)}" sheetId="1" r:id="rId1"/></sheets>` +
+      '</workbook>'],
+    ["xl/_rels/workbook.xml.rels", XMLDECL +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>'],
+    ["xl/styles.xml", XMLDECL +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>' +
+      '<borders count="1"><border/></borders>' +
+      '<cellStyleXfs count="1"><xf/></cellStyleXfs>' +
+      '<cellXfs count="1"><xf/></cellXfs>' +
+      '</styleSheet>'],
+    ["xl/worksheets/sheet1.xml", XMLDECL +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      `<sheetData>${sheetRows}</sheetData>` +
+      '</worksheet>'],
+  ];
+  return zipStore(files.map(([name, xml]) => ({ name, bytes: enc.encode(xml) })));
+}
+
+export function buildBenchAppXlsx(games, opts = {}) {
+  return buildXlsx([BENCHAPP_HEADER, ...buildBenchAppRows(games, opts)], "Schedule");
 }
 
 export function applyPlayoffCutoff(games, cutoff) {

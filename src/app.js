@@ -33,7 +33,7 @@ import {
   holidayMap,
   holidayWeekMap,
   buildScheduleCsv,
-  buildBenchAppCsv,
+  buildBenchAppXlsx,
 } from "./logic.js";
 
 // ---------- Constants ----------
@@ -1320,14 +1320,14 @@ function slugify(s) {
   return (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-function downloadCsv(csv, baseName) {
+function downloadFile(data, baseName, ext, mime) {
   const today = new Date();
   const stamp = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob([data], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${baseName}-${stamp}.csv`;
+  a.download = `${baseName}-${stamp}.${ext}`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -1340,7 +1340,7 @@ $("export-csv-btn").addEventListener("click", () => {
     return;
   }
   const slug = slugify(state.league?.name) || "schedule";
-  downloadCsv(buildScheduleCsv(state.games), slug);
+  downloadFile(buildScheduleCsv(state.games), slug, "csv", "text/csv;charset=utf-8");
 });
 
 $("export-benchapp-btn").addEventListener("click", () => {
@@ -1349,12 +1349,13 @@ $("export-benchapp-btn").addEventListener("click", () => {
     return;
   }
   const team = $("benchapp-team").value || null;
-  const csv = buildBenchAppCsv(state.games, { team });
+  const xlsx = buildBenchAppXlsx(state.games, { team });
   const slug = slugify(state.league?.name) || "schedule";
-  downloadCsv(csv, `${slug}-benchapp-${team ? slugify(team) : "all"}`);
+  downloadFile(xlsx, `${slug}-benchapp-${team ? slugify(team) : "all"}`, "xlsx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   setStatus(team
-    ? `Exported ${team}'s games in BenchApp format. In BenchApp, use Schedule → Import.`
-    : "Exported all games in BenchApp format. In BenchApp, use Schedule → Import.");
+    ? `Exported ${team}'s games as a BenchApp Excel file. In BenchApp, use Schedule → Import.`
+    : "Exported all games as a BenchApp Excel file. In BenchApp, use Schedule → Import.");
 });
 
 $("schedule-table").querySelectorAll("th").forEach(th => {
