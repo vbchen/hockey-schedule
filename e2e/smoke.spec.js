@@ -127,3 +127,65 @@ test("plan mode generates a schedule that flows into the dashboard", async ({ pa
   await expect(page.locator("#calendar")).not.toBeEmpty();
   await expect(page.locator("#loaded-summary")).toContainText("Planned season");
 });
+
+// `tail` events are only returned by date-window queries, and a date-only
+// start__lte means midnight, both matching the real API.
+async function mockDaySmart(page, { listed, tail = [] }) {
+  const event = (start) => ({
+    id: start,
+    attributes: { event_type_id: "g", sub_type: "regular", hteam_id: 11, vteam_id: 12, start },
+  });
+  await page.route("https://api.daysmartrecreation.com/**", (route) => {
+    const { pathname, searchParams: q } = new URL(route.request().url());
+    const leagueId = pathname.match(/leagues\/(\d+)/)?.[1];
+    let data;
+    if (pathname.endsWith("/teams")) {
+      data = [["11", "Brewins"], ["12", "Pylons"]].map(([id, name]) => ({ id, attributes: { name } }));
+    } else if (leagueId) {
+      data = { id: leagueId, attributes: { name: `League #${leagueId}`, start_date: "2027-01-04T00:00:00" } };
+    } else if (q.has("filter[start__gte]")) {
+      data = [...listed, ...tail]
+        .filter(t => t >= q.get("filter[start__gte]") && t <= q.get("filter[start__lte]"))
+        .map(event);
+    } else {
+      data = listed.map(event);
+    }
+    return route.fulfill({ json: { data }, headers: { "access-control-allow-origin": "*" } });
+  });
+}
+
+test("loading a different league clears the previous season's playoff cutoff", async ({ page }) => {
+  await mockDaySmart(page, { listed: ["2027-01-04T21:45:00", "2027-01-07T20:00:00"] });
+  const summary = page.locator("#loaded-summary");
+  const cutoff = page.locator("#playoff-cutoff");
+  const playoffTags = page.locator("#schedule-table tbody tr", { hasText: "playoff" });
+  const loadLeague = async (id) => {
+    await page.locator("#url-input").fill(`ocsportsplex/${id}`);
+    await page.locator("#load-btn").click();
+    await expect(page.locator("#status")).toContainText(`from League #${id}`);
+  };
+
+  await page.goto("/");
+  await expect(summary).toContainText("League #");
+  await loadLeague(1);
+  await cutoff.fill("2026-08-10");
+  await expect(playoffTags).toHaveCount(2);
+
+  await loadLeague(2);
+  await expect(cutoff).toHaveValue("");
+  await expect(playoffTags).toHaveCount(0);
+
+  // Re-loading the same league keeps a cutoff the user set for it.
+  await cutoff.fill("2027-01-06");
+  await expect(playoffTags).toHaveCount(1);
+  await loadLeague(2);
+  await expect(cutoff).toHaveValue("2027-01-06");
+  await expect(playoffTags).toHaveCount(1);
+});
+
+test("the date sweep finds evening games on the last day of a window", async ({ page }) => {
+  // Windows start 3 days before the season, so the first one ends Jan 14.
+  await mockDaySmart(page, { listed: ["2027-01-04T21:45:00"], tail: ["2027-01-14T20:00:00"] });
+  await page.goto("/");
+  await expect(page.locator("#status")).toContainText("Loaded 2 games");
+});

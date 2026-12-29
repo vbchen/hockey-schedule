@@ -1,5 +1,11 @@
 # Project changelog
 
+## 2026-12-29
+- Default league is now the Winter 2027 D Division (`ocsportsplex/4761`).
+- Fixed the date sweep dropping evening games on each window's last day, and
+  a saved playoff cutoff carrying over when a different league is loaded.
+- Browser tests moved to port 8791 (8765 is used by another project).
+
 ## 2026-08-20
 - Resolve DaySmart resource ids to real names ("Orange County Sportsplex:
   Ice Rink" instead of "Resource 1"): events queries now pass

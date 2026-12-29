@@ -42,7 +42,7 @@ import {
 const STORAGE_KEY = "hockey-schedule-v1";
 const API_BASE = "https://api.daysmartrecreation.com/v1";
 const FREE_AGENT_PREFIX = "*";
-const DEFAULT_LEAGUE_REF = "ocsportsplex/4532"; // D league (Fall 2026) — auto-loaded when no cached data
+const DEFAULT_LEAGUE_REF = "ocsportsplex/4761"; // D league (Winter 2027), auto-loaded when no cached data
 
 // Team colors → background; pick text color for contrast.
 const TEAM_STYLE = {
@@ -170,6 +170,7 @@ function load() {
 // keep whatever belongs to this league; the caller merges with the primary
 // query by event id. Stops after two consecutive empty windows once past
 // `minThroughMs` (the last date the primary query knew about).
+// The end bound needs a time: DaySmart reads a bare date as midnight.
 async function sweepLeagueEvents(company, leagueId, teamIds, fromDate, minThroughMs, headers, resourceNames) {
   const found = [];
   const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -181,7 +182,7 @@ async function sweepLeagueEvents(company, leagueId, teamIds, fromDate, minThroug
     for (let pageNum = 1; pageNum <= 10; pageNum++) {
       const res = await fetch(
         `${API_BASE}/events?company=${encodeURIComponent(company)}` +
-        `&filter%5Bstart__gte%5D=${ymd(cur)}&filter%5Bstart__lte%5D=${ymd(hiDate)}` +
+        `&filter%5Bstart__gte%5D=${ymd(cur)}&filter%5Bstart__lte%5D=${ymd(hiDate)}T23:59:59` +
         `&include=resource.facility&page%5Bsize%5D=500&page%5Bnumber%5D=${pageNum}`,
         { headers });
       if (!res.ok) throw new Error(`Events sweep failed: ${res.status}`);
@@ -1182,6 +1183,12 @@ async function loadLeagueByRef(ref) {
   try {
     const { league, teams, games } = await fetchLeague(ref.company, ref.leagueId);
     if (games.length === 0) throw new Error("No games returned");
+    // A cutoff from another league's season would tag this whole one as playoffs.
+    if (state.source?.company !== ref.company || String(state.source?.leagueId) !== String(ref.leagueId)) {
+      state.playoffCutoff = null;
+      $("playoff-cutoff").value = "";
+      applyPlayoffCutoff(games, null);
+    }
     state.source = { mode: "api", company: ref.company, leagueId: ref.leagueId, fetchedAt: Date.now() };
     state.league = league;
     state.teams = teams;
